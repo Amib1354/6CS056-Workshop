@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Course;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class CourseController extends Controller
@@ -11,7 +12,11 @@ class CourseController extends Controller
     public function index(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
-        $courses = Course::query()
+        $query = $request->user()->role === 'admin'
+            ? Course::query()
+            : $request->user()->courses();
+
+        $courses = $query
             ->when($search, fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
@@ -33,7 +38,7 @@ class CourseController extends Controller
     {
         $data = $request->validate($this->rules());
         $data['is_active'] = $request->boolean('is_active');
-        $course = Course::create($data);
+        $course = $request->user()->courses()->create($data);
 
         return redirect()->route('courses.index')
             ->with('success', "Course {$course->name} created successfully!");
@@ -41,16 +46,22 @@ class CourseController extends Controller
 
     public function show(Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         return view('courses.show', compact('course'));
     }
 
     public function edit(Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         return view('courses.edit', compact('course'));
     }
 
     public function update(Request $request, Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         $data = $request->validate($this->rules());
         $data['is_active'] = $request->boolean('is_active');
         $course->update($data);
@@ -61,6 +72,8 @@ class CourseController extends Controller
 
     public function destroy(Course $course)
     {
+        Gate::authorize('manage-course', $course);
+
         $name = $course->name;
         $course->delete();
 
