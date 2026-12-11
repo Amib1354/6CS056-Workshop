@@ -12,21 +12,51 @@ class CourseController extends Controller
     public function index(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
-        $query = $request->user()->role === 'admin'
-            ? Course::query()
-            : $request->user()->courses();
-
-        $courses = $query
+        $courses = $this->coursesVisibleTo($request)
             ->when($search, fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
                     ->orWhere('difficulty', 'like', "%{$search}%");
             }))
             ->orderBy('name')
-            ->paginate(10)
-            ->withQueryString();
+            ->get();
 
         return view('courses.index', compact('courses', 'search'));
+    }
+
+    public function search(Request $request)
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+
+        $courses = $this->coursesVisibleTo($request)
+            ->when($search, fn ($query) => $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('difficulty', 'like', "%{$search}%");
+            }))
+            ->orderBy('name')
+            ->get(['id', 'name', 'duration', 'fee', 'difficulty', 'is_active']);
+
+        return response()->json([
+            'courses' => $courses->map(fn (Course $course): array => [
+                'id' => $course->id,
+                'name' => $course->name,
+                'duration' => $course->duration,
+                'fee' => $course->fee,
+                'difficulty' => $course->difficulty,
+                'is_active' => $course->is_active,
+            ])->values(),
+        ]);
+    }
+
+    private function coursesVisibleTo(Request $request)
+    {
+        return $request->user()->role === 'admin'
+            ? Course::query()
+            : $request->user()->courses();
     }
 
     public function create()

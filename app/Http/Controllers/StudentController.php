@@ -8,9 +8,20 @@ use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
-    public function index(Request $request)
+    public function index()
     {
-        $search = trim((string) $request->query('search', ''));
+        return view('students.index');
+    }
+
+    public function data(Request $request)
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $page = (int) ($validated['page'] ?? 1);
+
         $students = Student::query()
             ->when($search, fn ($query) => $query->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
@@ -18,10 +29,18 @@ class StudentController extends Controller
                     ->orWhere('phone', 'like', "%{$search}%");
             }))
             ->orderBy('name')
-            ->paginate(10)
-            ->withQueryString();
+            ->paginate(10, ['id', 'name', 'email', 'phone'], 'page', $page);
 
-        return view('students.index', compact('students', 'search'));
+        return response()->json([
+            'students' => $students->getCollection()->map(fn (Student $student): array => [
+                'id' => $student->id,
+                'name' => $student->name,
+                'email' => $student->email,
+                'phone' => $student->phone,
+            ])->values(),
+            'current_page' => $students->currentPage(),
+            'last_page' => $students->lastPage(),
+        ]);
     }
 
     public function create()
